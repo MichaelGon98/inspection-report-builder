@@ -1,7 +1,7 @@
 /* Offline support for the installed app.
    The app page is fetched fresh when online (so updates arrive) and served
    from cache when offline. Everything else is cache-first. */
-const VERSION = "633d295c0b";
+const VERSION = "fc4b98a0d6";
 const CACHE = "report-builder-" + VERSION;
 const CORE = [
   "./",

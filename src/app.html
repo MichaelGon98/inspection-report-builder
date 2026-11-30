@@ -56,6 +56,7 @@ header.top { padding-block: 22px 8px; }
 .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 h1 { margin: 0; font-size: clamp(22px, 4.6vw, 28px); font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
 .saved-note { font-size: 13px; color: var(--muted); }
+.top-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
 main { padding-block: 12px 24px; display: grid; gap: 22px; }
 
@@ -198,7 +199,13 @@ select.btn { padding-right: 32px; appearance: none; -webkit-appearance: none;
       <span class="eyebrow">Property Inspection Report</span>
       <h1>Inspection Report Builder</h1>
     </div>
-    <span class="saved-note" id="savedNote"></span>
+    <div class="top-actions">
+      <span class="saved-note" id="savedNote"></span>
+      <button class="btn danger" id="newBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/></svg>
+        <span>New report</span>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -625,6 +632,40 @@ els.clearBtn.addEventListener("click", () => {
   render(); saveMeta();
   toast("All photos removed");
 });
+/* New report: clears photos, comments and details. Tap twice to confirm. */
+const newBtn = $("newBtn");
+const newLabel = newBtn.querySelector("span");
+let newTimer = 0;
+function disarmNew() {
+  clearTimeout(newTimer);
+  newBtn.classList.remove("armed");
+  newLabel.textContent = "New report";
+}
+newBtn.addEventListener("click", () => {
+  const hasWork = state.photos.length || Object.values(state.details).some((v) => v && String(v).trim());
+  if (!hasWork) { toast("Already a blank report"); return; }
+  if (!newBtn.classList.contains("armed")) {
+    newBtn.classList.add("armed");
+    newLabel.textContent = "Tap again to clear everything";
+    newTimer = setTimeout(disarmNew, 4000);
+    return;
+  }
+  disarmNew();
+  disarmClear();
+  state.photos.forEach((p) => URL.revokeObjectURL(p.url));
+  state.photos = [];
+  state.details = { property: "", date: "", by: "" };
+  els.fProperty.value = ""; els.fDate.value = ""; els.fBy.value = "";
+  lastFile = null; els.shareBtn.hidden = true;
+  els.savedNote.textContent = "";
+  store.clear("photos");
+  clearTimeout(metaTimer);
+  store.clear("meta");
+  render();
+  window.scrollTo({ top: 0 });
+  toast("Started a new report");
+});
+
 function disarmClear() {
   clearTimeout(clearTimer);
   els.clearBtn.classList.remove("armed");
