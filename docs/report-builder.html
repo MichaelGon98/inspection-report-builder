@@ -823,12 +823,27 @@ const inViewer = !!(window.claude && typeof window.claude.use === "function");
 const downloadsP = inViewer ? Promise.resolve(window.claude.use("downloads")).catch(() => null) : Promise.resolve(null);
 let lastFile = null;
 
+/* Sharing a Word file straight from the page works in Safari (iPhone, iPad, Mac).
+   Chromium browsers (Chrome, Edge, Samsung Internet) only allow images, video,
+   audio, PDF and text: canShare() still says yes for .docx, then share() fails
+   with NotAllowedError. So Share is offered only where it really works. */
+const UA = navigator.userAgent;
+const isAndroid = /Android/.test(UA);
+const isIOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isChromium = /Chrome|Chromium|CriOS|Edg|SamsungBrowser/.test(UA) && !isIOS;
+const SHARE_BLOCK_KEY = "rb-docx-share-blocked";
+let shareBlocked = false;
+try { shareBlocked = localStorage.getItem(SHARE_BLOCK_KEY) === "1"; } catch (_) {}
+
 const canShareFiles = (() => {
-  if (inViewer || !navigator.canShare) return false;
+  if (inViewer || !navigator.canShare || isChromium || shareBlocked) return false;
   try {
     return navigator.canShare({ files: [new File(["x"], "t.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })] });
   } catch (_) { return false; }
 })();
+
+const SEND_STEPS_ANDROID =
+  "Saved to Downloads. To send it, tap Open on the download message, or open My Files → Downloads, then tap Share.";
 
 async function saveFile(blob, name) {
   if (inViewer) {
@@ -851,7 +866,8 @@ async function saveFile(blob, name) {
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-  toast("Downloaded " + name);
+  if (isAndroid && !canShareFiles) toast(SEND_STEPS_ANDROID, { label: "OK", fn: () => {} }, 12000);
+  else toast("Downloaded " + name);
 }
 
 els.makeBtn.addEventListener("click", async () => {
@@ -874,7 +890,19 @@ els.makeBtn.addEventListener("click", async () => {
 els.shareBtn.addEventListener("click", async () => {
   if (!lastFile) return;
   try { await navigator.share({ files: [lastFile], title: lastFile.name }); }
-  catch (e) { if (e && e.name !== "AbortError") toast("Couldn't open the share sheet."); }
+  catch (e) {
+    if (e && e.name === "AbortError") return;
+    if (e && e.name === "NotAllowedError") {
+      // This browser won't share Word files. Stop offering it here.
+      try { localStorage.setItem(SHARE_BLOCK_KEY, "1"); } catch (_) {}
+      els.shareBtn.hidden = true;
+      toast(isAndroid ? SEND_STEPS_ANDROID
+        : "This browser can't share Word files directly. Send the downloaded file from your Downloads folder instead.",
+        { label: "OK", fn: () => {} }, 12000);
+      return;
+    }
+    toast("Couldn't open the share sheet.");
+  }
 });
 
 /* ---------- Inputs ---------- */
