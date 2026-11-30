@@ -919,54 +919,100 @@ restore().finally(() => {
 </script>
 
 <style>
-.install-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 8px;
-  border: 1px solid var(--accent); background: transparent; color: var(--head-ink); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
-.install-btn svg { width: 18px; height: 18px; }
-.install-tip { flex-basis: 100%; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--head); color: var(--ink); font-size: 14px; }
+.install-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 8px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.install-btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.install-btn svg { width: 18px; height: 18px; flex: none; }
+.install-tip { flex-basis: 100%; margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--head); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.install-tip b { font-weight: 700; }
 </style>
 <script>
 (() => {
-  if (!("serviceWorker" in navigator)) return;
-  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  }
 
+  // Already running as the installed app: nothing to offer.
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   if (standalone) return;
 
+  const actions = document.querySelector(".top-actions");
   const bar = document.querySelector(".top .wrap");
-  if (!bar) return;
+  if (!actions || !bar) return;
+
   const btn = document.createElement("button");
   btn.type = "button";
+  btn.id = "installBtn";
   btn.className = "install-btn";
-  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Install app';
-  btn.hidden = true;
-  bar.appendChild(btn);
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7m0 0l-3-3m3 3l3-3M10 18h4"/></svg><span>Install app</span>';
+  actions.insertBefore(btn, actions.firstChild);
+  const btnLabel = btn.querySelector("span");
 
+  // Chrome / Edge / Samsung Internet hand us their install prompt when the app can be installed.
   let deferred = null;
-  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
-  window.addEventListener("appinstalled", () => { btn.hidden = true; deferred = null; });
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; hideTip(); });
+  window.addEventListener("appinstalled", () => {
+    deferred = null;
+    btnLabel.textContent = "Installed";
+    showTip("<b>Installed.</b> Open <b>Report Builder</b> from your home screen or app drawer. On Android it can take a minute or two to appear.");
+  });
 
   const ua = navigator.userAgent;
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (isIOS) btn.hidden = false;
+  const isAndroid = /Android/.test(ua);
+  const isSamsung = /SamsungBrowser/.test(ua);
+  const isFirefox = /Firefox|FxiOS/.test(ua);
+
+  // Already installed on this device? (Chrome on Android/desktop can tell us.)
+  if (navigator.getInstalledRelatedApps) {
+    navigator.getInstalledRelatedApps().then((apps) => {
+      if (apps && apps.length && !deferred) btnLabel.textContent = "Installed";
+    }).catch(() => {});
+  }
+
+  function manualSteps() {
+    if (isIOS) {
+      return /CriOS|EdgiOS|FxiOS/.test(ua)
+        ? "To install: tap the <b>Share</b> button in the address bar, then <b>Add to Home Screen</b>."
+        : "To install: tap the <b>Share</b> button at the bottom of Safari, then <b>Add to Home Screen</b>.";
+    }
+    if (isSamsung) return "To install: tap the <b>☰ menu</b> at the bottom, then <b>Add page to → Apps</b>.";
+    if (isAndroid && isFirefox) return "To install: tap the <b>⋮ menu</b>, then <b>Install</b> or <b>Add to Home screen</b>.";
+    if (isAndroid) return "To install: tap the <b>⋮ menu</b> at the top right of Chrome, then <b>Install app</b>. " +
+      "If it's already installed, open <b>Report Builder</b> from your app drawer. A new install can take a minute or two to appear.";
+    return "To install: click the <b>install icon</b> at the right end of the address bar, or open the browser menu and choose <b>Install Inspection Report Builder</b>. " +
+      "If you've already installed it, open it from your Start menu or apps list.";
+  }
 
   let tip = null;
-  btn.addEventListener("click", async () => {
-    if (deferred) {
-      deferred.prompt();
-      try { await deferred.userChoice; } catch (_) {}
-      deferred = null; btn.hidden = true;
-      return;
-    }
+  function showTip(html) {
     if (!tip) {
       tip = document.createElement("p");
       tip.className = "install-tip";
-      tip.textContent = /CriOS|FxiOS|EdgiOS/.test(ua)
-        ? "To install: tap the Share button in the address bar, then Add to Home Screen."
-        : "To install: tap the Share button at the bottom of Safari, then Add to Home Screen.";
+      tip.setAttribute("role", "status");
       bar.appendChild(tip);
-    } else {
-      tip.hidden = !tip.hidden;
     }
+    tip.innerHTML = html;
+    tip.hidden = false;
+  }
+  function hideTip() { if (tip) tip.hidden = true; }
+
+  btn.addEventListener("click", async () => {
+    if (deferred) {
+      const ev = deferred;
+      deferred = null;
+      ev.prompt();
+      try {
+        const choice = await ev.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          btnLabel.textContent = "Installing…";
+          showTip("<b>Installing.</b> <b>Report Builder</b> will appear on your home screen or in your app drawer. On Android this can take a minute or two.");
+        }
+      } catch (_) {}
+      return;
+    }
+    if (tip && !tip.hidden) { hideTip(); return; }
+    showTip(manualSteps());
   });
 })();
 </script>
