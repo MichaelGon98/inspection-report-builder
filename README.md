@@ -11,12 +11,16 @@ a reload.
 
 ## Use it
 
-- **Online:** the published copy at https://claude.ai/artifact/JmiLMne7id1iya7PnKvSVQ
-  (private to your claude.ai account; works on your phone once signed in).
-- **Web:** https://michaelgon98.github.io/inspection-report-builder/ (GitHub Pages, served from `docs/`).
-- **Any other web host:** upload `docs/index.html` to GitHub Pages, Netlify, or similar.
-  It's a single file; the only outside resource is JSZip from cdnjs.
-- **Offline on a laptop:** open `docs/index.html` in Chrome or Edge.
+- **Web / installable app:** https://michaelgon98.github.io/inspection-report-builder/
+  (GitHub Pages, served from `docs/`). It's a PWA, so it can be installed and then works offline:
+  - Android (Chrome): tap **Install app** in the header, or menu → *Install app*.
+  - iPhone/iPad (Safari): Share → *Add to Home Screen* (the **Install app** button shows these steps).
+  - Laptop (Chrome/Edge): **Install app** in the header, or the install icon in the address bar.
+- **claude.ai:** https://claude.ai/artifact/JmiLMne7id1iya7PnKvSVQ (private to your account;
+  not updated automatically, and not installable).
+
+After installing, open the app once while online after each update; it fetches the new
+version whenever it has a connection and falls back to the saved copy when it doesn't.
 
 ## Files
 
@@ -25,7 +29,9 @@ a reload.
 | `src/app.html` | The app (UI and Word generation) |
 | `template/template.docx` | Your sample report without its photos: styles, header, footer, page setup |
 | `tools/build_template.py` | Rebuilds the template from a sample report |
-| `tools/build.py` | Bundles the template into `docs/index.html` and `docs/report-builder.html` |
+| `src/pwa.html`, `src/sw.js`, `src/manifest.webmanifest` | Install button, offline cache, app name and icons |
+| `tools/make_icons.py` | Draws the app icons into `docs/icons/` |
+| `tools/build.py` | Builds `docs/` (the installable app) and `docs/report-builder.html` (claude.ai copy) |
 
 ## Changing the look
 

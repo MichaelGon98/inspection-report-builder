@@ -1,0 +1,52 @@
+<style>
+.install-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 8px;
+  border: 1px solid var(--accent); background: transparent; color: var(--head-ink); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.install-btn svg { width: 18px; height: 18px; }
+.install-tip { flex-basis: 100%; margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--head); color: var(--ink); font-size: 14px; }
+</style>
+<script>
+(() => {
+  if (!("serviceWorker" in navigator)) return;
+  window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone) return;
+
+  const bar = document.querySelector(".top .wrap");
+  if (!bar) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "install-btn";
+  btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Install app';
+  btn.hidden = true;
+  bar.appendChild(btn);
+
+  let deferred = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
+  window.addEventListener("appinstalled", () => { btn.hidden = true; deferred = null; });
+
+  const ua = navigator.userAgent;
+  const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isIOS) btn.hidden = false;
+
+  let tip = null;
+  btn.addEventListener("click", async () => {
+    if (deferred) {
+      deferred.prompt();
+      try { await deferred.userChoice; } catch (_) {}
+      deferred = null; btn.hidden = true;
+      return;
+    }
+    if (!tip) {
+      tip = document.createElement("p");
+      tip.className = "install-tip";
+      tip.textContent = /CriOS|FxiOS|EdgiOS/.test(ua)
+        ? "To install: tap the Share button in the address bar, then Add to Home Screen."
+        : "To install: tap the Share button at the bottom of Safari, then Add to Home Screen.";
+      bar.appendChild(tip);
+    } else {
+      tip.hidden = !tip.hidden;
+    }
+  });
+})();
+</script>
