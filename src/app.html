@@ -1,0 +1,877 @@
+<title>Inspection Report Builder</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Public+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one working column that mirrors the Word table (62% photo / 38% comments), sticky export bar at the bottom. */
+:root {
+  --bg: #F3F6F9;
+  --surface: #FFFFFF;
+  --ink: #18212C;
+  --muted: #5A6675;
+  --rule: #D9D9D9;
+  --line: #E3E8EE;
+  --head: #EAF2F8;
+  --head-ink: #1F4E79;
+  --accent: #1F4E79;
+  --accent-hover: #173C5E;
+  --on-accent: #FFFFFF;
+  --danger: #B42318;
+  --focus: #3B82C4;
+  --shadow: 0 1px 2px rgba(24, 33, 44, .06), 0 4px 16px rgba(24, 33, 44, .06);
+  --font: "Public Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E131A; --surface: #161D26; --ink: #E5EAF0; --muted: #98A4B3; --rule: #2C3744; --line: #253040;
+    --head: #17283A; --head-ink: #9CC3EA; --accent: #3D7DBA; --accent-hover: #4C8CCA; --on-accent: #FFFFFF;
+    --danger: #F0796E; --focus: #7DB4E8; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E131A; --surface: #161D26; --ink: #E5EAF0; --muted: #98A4B3; --rule: #2C3744; --line: #253040;
+  --head: #17283A; --head-ink: #9CC3EA; --accent: #3D7DBA; --accent-hover: #4C8CCA; --on-accent: #FFFFFF;
+  --danger: #F0796E; --focus: #7DB4E8; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.3);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--ink); }
+body { font-family: var(--font); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.wrap {
+  max-width: 940px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+header.top { padding-block: 22px 8px; }
+.top .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font-size: clamp(22px, 4.6vw, 28px); font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+.saved-note { font-size: 13px; color: var(--muted); }
+
+main { padding-block: 12px 24px; display: grid; gap: 22px; }
+
+section.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+/* Report details */
+.details { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 14px; padding: 16px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.field input {
+  width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px;
+  background: var(--surface); font-size: 16px;
+}
+.field input::placeholder { color: var(--muted); opacity: .75; }
+@media (max-width: 700px) { .details { grid-template-columns: 1fr; } }
+
+/* Toolbar */
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px;
+  border-radius: 8px; border: 1px solid var(--rule); background: var(--surface); font-weight: 600; font-size: 14px;
+  cursor: pointer; white-space: nowrap; text-decoration: none;
+}
+.btn:hover { border-color: var(--muted); }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { color: var(--danger); }
+.btn.danger.armed { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+select.btn { padding-right: 32px; appearance: none; -webkit-appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* The photo table: mirrors the Word table */
+.sheet { padding: 16px; }
+.table { border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+.thead, .row { display: grid; grid-template-columns: 61.8fr 38.2fr; }
+.thead > div {
+  background: var(--head); color: var(--head-ink); font-weight: 700; font-size: 12px; letter-spacing: .06em;
+  padding: 8px 12px; border-bottom: 1px solid var(--rule);
+}
+.thead > div + div { border-left: 1px solid var(--rule); }
+.row { border-bottom: 1px solid var(--rule); background: var(--surface); }
+.row:last-child { border-bottom: 0; }
+.row.drag-over { box-shadow: inset 0 3px 0 var(--accent); }
+.row.dragging { opacity: .45; }
+.cell-photo {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px; min-width: 0; height: 320px; cursor: grab;
+}
+.cell-photo img { max-width: 100%; max-height: calc(100% - 22px); object-fit: contain; display: block; border-radius: 2px; user-select: none; -webkit-user-drag: none; }
+.cap { font-size: 11px; font-weight: 700; color: var(--muted); font-family: var(--mono); letter-spacing: .02em; }
+.cell-notes { border-left: 1px solid var(--rule); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.notes-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.notes-head strong { font-size: 13px; font-family: var(--mono); font-weight: 500; }
+.row-tools { display: flex; gap: 2px; }
+.icon-btn {
+  width: 36px; height: 36px; display: inline-grid; place-items: center; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.icon-btn:hover { background: var(--head); color: var(--ink); }
+.icon-btn.del:hover { color: var(--danger); }
+.icon-btn[disabled] { opacity: .3; pointer-events: none; }
+.icon-btn svg { width: 18px; height: 18px; }
+.ruled {
+  flex: 1; width: 100%; min-height: 128px; resize: none; border: 0; padding: 0 2px; background-color: transparent;
+  font-size: 14px; line-height: 26px;
+  background-image: linear-gradient(to bottom, transparent 25px, var(--rule) 25px, var(--rule) 26px);
+  background-size: 100% 26px; background-attachment: local;
+}
+.ruled::placeholder { color: var(--muted); opacity: .6; }
+.ruled:focus-visible { outline-offset: 4px; }
+
+.page-break {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bg);
+  border-bottom: 1px solid var(--rule); font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+}
+.page-break::before, .page-break::after { content: ""; flex: 1; border-top: 1px dashed var(--rule); }
+
+@media (max-width: 640px) {
+  .sheet { padding: 10px; }
+  .row { grid-template-columns: 1fr; }
+  .thead { display: none; }
+  .cell-photo { height: 260px; }
+  .cell-notes { border-left: 0; border-top: 1px solid var(--line); }
+  .ruled { min-height: 104px; }
+}
+
+/* Empty state */
+.empty {
+  display: grid; justify-items: center; gap: 14px; text-align: center; padding: 36px 16px 40px;
+  border: 2px dashed var(--rule); border-radius: 8px; margin: 12px;
+}
+.empty.drop, .sheet.drop .table { border-color: var(--accent); background: var(--head); }
+.empty p { margin: 0; max-width: 46ch; color: var(--muted); font-size: 14px; }
+.empty strong { font-size: 17px; }
+.mini-page { width: 96px; aspect-ratio: 8.5 / 11; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); padding: 6px; display: grid; grid-template-rows: auto auto 1fr 1fr; gap: 3px; }
+.mini-page i { display: block; border-radius: 1px; }
+.mini-page .t { height: 4px; width: 60%; background: var(--muted); opacity: .5; }
+.mini-page .h { height: 3px; background: var(--head-ink); opacity: .35; }
+.mini-page .r { display: grid; grid-template-columns: 62fr 38fr; gap: 3px; border: 1px solid var(--rule); padding: 2px; }
+.mini-page .r b { background: var(--head); border-radius: 1px; }
+.mini-page .r em { background: repeating-linear-gradient(to bottom, transparent 0 4px, var(--rule) 4px 5px); }
+
+/* Sticky export bar */
+.bar {
+  position: sticky; bottom: 0; z-index: 5; background: var(--surface); border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: 0 -4px 16px rgba(0,0,0,.05);
+}
+.bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 10px; }
+.summary { font-size: 14px; color: var(--muted); min-width: 0; font-variant-numeric: tabular-nums; }
+.summary b { color: var(--ink); }
+.bar-actions { display: flex; gap: 8px; }
+
+/* Toasts */
+.toasts {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 20; display: grid; gap: 8px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px)); width: min(440px, calc(100% - 32px));
+}
+.toast {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 8px;
+  background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow);
+}
+.toast button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 4px; }
+
+.progress { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 4px; }
+.progress span { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <span class="eyebrow">Property Inspection Report</span>
+      <h1>Inspection Report Builder</h1>
+    </div>
+    <span class="saved-note" id="savedNote"></span>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card" aria-labelledby="detailsTitle">
+    <div class="card-head">
+      <h2 id="detailsTitle">Report details</h2>
+      <p class="hint">Leave a field blank to print a line to fill in by hand.</p>
+    </div>
+    <div class="details">
+      <div class="field">
+        <label for="fProperty">Property</label>
+        <input id="fProperty" type="text" autocomplete="off" placeholder="Unit and building">
+      </div>
+      <div class="field">
+        <label for="fDate">Inspection date</label>
+        <input id="fDate" type="date">
+      </div>
+      <div class="field">
+        <label for="fBy">Prepared by</label>
+        <input id="fBy" type="text" autocomplete="name" placeholder="Inspector name">
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="photosTitle">
+    <div class="card-head">
+      <h2 id="photosTitle">Photos</h2>
+      <div class="toolbar">
+        <input class="file-input" id="fileInput" type="file" accept="image/*" multiple>
+        <label class="btn primary" for="fileInput" id="addBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add photos
+        </label>
+        <select class="btn" id="sortSel" aria-label="Sort photos">
+          <option value="">Sort…</option>
+          <option value="name">By file name</option>
+          <option value="date">By date taken</option>
+          <option value="reverse">Reverse order</option>
+        </select>
+        <button class="btn danger" id="clearBtn" type="button">Clear all</button>
+      </div>
+    </div>
+    <div class="sheet" id="sheet">
+      <div class="table" id="table"></div>
+    </div>
+  </section>
+</main>
+
+<div class="bar">
+  <div class="wrap">
+    <div class="summary" id="summary" aria-live="polite"></div>
+    <div class="bar-actions">
+      <button class="btn" id="shareBtn" type="button" hidden>Share</button>
+      <button class="btn primary" id="makeBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+        Create Word report
+      </button>
+    </div>
+  </div>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+/* ---------- Word template (styles, header, footer, page setup from the sample report) ---------- */
+const TEMPLATE_B64 = "__TEMPLATE_B64__";
+
+/* Sizes from the sample report, in EMU (914400 per inch). */
+const MAX_W = 4142740;   // landscape photos fill the cell width (4.53")
+// The sample used 4068445 (4.45") for portrait photos, which hides the caption
+// under them; 3900000 (4.27") leaves room for it inside the 6407-twip row.
+const MAX_H = 3900000;
+const MAX_PX = 1600;     // long edge kept for each photo
+const JPEG_Q = 0.86;
+const RULED_LINES = 5;
+
+/* ---------- State ---------- */
+const state = { details: { property: "", date: "", by: "" }, photos: [] };
+let uid = Date.now();
+const newId = () => "p" + (uid++).toString(36);
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  table: $("table"), sheet: $("sheet"), fileInput: $("fileInput"), sortSel: $("sortSel"),
+  clearBtn: $("clearBtn"), makeBtn: $("makeBtn"), shareBtn: $("shareBtn"), summary: $("summary"),
+  toasts: $("toasts"), savedNote: $("savedNote"),
+  fProperty: $("fProperty"), fDate: $("fDate"), fBy: $("fBy"),
+};
+
+/* ---------- Storage (IndexedDB, this browser only) ---------- */
+const store = (() => {
+  let dbp = null;
+  function open() {
+    if (!dbp) dbp = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open("inspection-report-builder", 1);
+        r.onupgradeneeded = () => { r.result.createObjectStore("photos"); r.result.createObjectStore("meta"); };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+    return dbp;
+  }
+  async function run(name, mode, fn) {
+    const db = await open();
+    return new Promise((res, rej) => {
+      const t = db.transaction(name, mode);
+      const req = fn(t.objectStore(name));
+      t.oncomplete = () => res(req ? req.result : undefined);
+      t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error);
+    });
+  }
+  const safe = (p) => p.catch(() => undefined);
+  return {
+    put: (n, k, v) => safe(run(n, "readwrite", (s) => s.put(v, k))),
+    get: (n, k) => safe(run(n, "readonly", (s) => s.get(k))),
+    del: (n, k) => safe(run(n, "readwrite", (s) => s.delete(k))),
+    clear: (n) => safe(run(n, "readwrite", (s) => s.clear())),
+  };
+})();
+
+let metaTimer = 0;
+function saveMeta() {
+  clearTimeout(metaTimer);
+  metaTimer = setTimeout(() => {
+    store.put("meta", "state", {
+      details: state.details,
+      items: state.photos.map((p) => ({ id: p.id, comment: p.comment })),
+    });
+  }, 300);
+}
+
+async function restore() {
+  const meta = await store.get("meta", "state");
+  if (!meta) return;
+  state.details = Object.assign({ property: "", date: "", by: "" }, meta.details || {});
+  for (const it of meta.items || []) {
+    const rec = await store.get("photos", it.id);
+    if (rec && rec.blob) {
+      state.photos.push({ id: it.id, blob: rec.blob, w: rec.w, h: rec.h, name: rec.name || "", taken: rec.taken || 0,
+        comment: it.comment || "", url: URL.createObjectURL(rec.blob) });
+    }
+  }
+  if (state.photos.length) els.savedNote.textContent = "Restored your last report on this device";
+}
+
+/* ---------- Images ---------- */
+function loadImage(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => res({ img, url });
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("unreadable")); };
+    img.src = url;
+  });
+}
+
+function canvasToJpeg(source, w, h, rotate, quality) {
+  const turned = rotate % 180 !== 0;
+  const c = document.createElement("canvas");
+  c.width = turned ? h : w;
+  c.height = turned ? w : h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((rotate * Math.PI) / 180);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, -w / 2, -h / 2, w, h);
+  return new Promise((res, rej) => c.toBlob((b) => {
+    const out = { blob: b, w: c.width, h: c.height };
+    c.width = c.height = 0;
+    b ? res(out) : rej(new Error("encode"));
+  }, "image/jpeg", quality));
+}
+
+async function processFile(file) {
+  const { img, url } = await loadImage(file);
+  try {
+    const nw = img.naturalWidth, nh = img.naturalHeight;
+    const k = Math.min(1, MAX_PX / Math.max(nw, nh));
+    return await canvasToJpeg(img, Math.round(nw * k), Math.round(nh * k), 0, JPEG_Q);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+let busy = false;
+async function addFiles(fileList) {
+  const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name));
+  if (!files.length || busy) return;
+  busy = true; setBusy(true);
+  const failed = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    setSummaryProgress(`Adding photo ${i + 1} of ${files.length}`, (i / files.length) * 100);
+    try {
+      const out = await processFile(f);
+      const p = { id: newId(), blob: out.blob, w: out.w, h: out.h, name: f.name, taken: f.lastModified || 0, comment: "",
+        url: URL.createObjectURL(out.blob) };
+      state.photos.push(p);
+      store.put("photos", p.id, { blob: p.blob, w: p.w, h: p.h, name: p.name, taken: p.taken });
+    } catch (e) {
+      failed.push(f.name);
+    }
+  }
+  busy = false; setBusy(false);
+  render(); saveMeta();
+  const added = files.length - failed.length;
+  if (added) toast(`Added ${added} photo${added === 1 ? "" : "s"}`);
+  if (failed.length) {
+    const heic = failed.some((n) => /\.hei[cf]$/i.test(n));
+    toast(`Couldn't read ${failed.length === 1 ? failed[0] : failed.length + " files"}.` +
+      (heic ? " This browser can't open HEIC photos. Pick them from your phone's gallery or save them as JPEG." : " Use JPEG or PNG photos."), null, 7000);
+  }
+}
+
+async function rotatePhoto(p) {
+  if (busy) return;
+  busy = true;
+  try {
+    const { img, url } = await loadImage(p.blob);
+    const out = await canvasToJpeg(img, p.w, p.h, 90, 0.92);
+    URL.revokeObjectURL(url);
+    URL.revokeObjectURL(p.url);
+    Object.assign(p, { blob: out.blob, w: out.w, h: out.h, url: URL.createObjectURL(out.blob) });
+    store.put("photos", p.id, { blob: p.blob, w: p.w, h: p.h, name: p.name, taken: p.taken });
+    render();
+  } catch (e) { toast("Couldn't rotate that photo."); }
+  busy = false;
+}
+
+/* ---------- Rendering ---------- */
+const ICON = {
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14m-6-6l6 6 6-6"/></svg>',
+  rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+  del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+};
+const label = (i) => "Photo " + String(i + 1).padStart(2, "0");
+
+function render() {
+  const t = els.table;
+  t.textContent = "";
+  if (!state.photos.length) {
+    t.style.border = "0";
+    const e = document.createElement("div");
+    e.className = "empty";
+    e.id = "empty";
+    e.innerHTML =
+      '<div class="mini-page" aria-hidden="true"><i class="t"></i><i class="h"></i>' +
+      '<div class="r"><b></b><em></em></div><div class="r"><b></b><em></em></div></div>' +
+      '<strong>Add your inspection photos</strong>' +
+      '<p>Each photo becomes a numbered row with five comment lines, two rows to a page, in the same layout as your Word report. Pick a whole batch at once, or drop them here.</p>';
+    const btn = document.createElement("label");
+    btn.className = "btn primary"; btn.htmlFor = "fileInput"; btn.textContent = "Choose photos";
+    e.appendChild(btn);
+    t.appendChild(e);
+    updateSummary();
+    return;
+  }
+  t.style.border = "";
+  const head = document.createElement("div");
+  head.className = "thead";
+  head.innerHTML = "<div>PHOTOGRAPH</div><div>COMMENTS AND OBSERVATIONS</div>";
+  t.appendChild(head);
+
+  state.photos.forEach((p, i) => {
+    if (i > 0 && i % 2 === 0) {
+      const pb = document.createElement("div");
+      pb.className = "page-break";
+      pb.textContent = "Page " + (i / 2 + 1);
+      t.appendChild(pb);
+    }
+    const row = document.createElement("div");
+    row.className = "row";
+    row.dataset.index = i;
+
+    const left = document.createElement("div");
+    left.className = "cell-photo";
+    left.draggable = true;
+    left.title = "Drag to reorder";
+    const img = document.createElement("img");
+    img.src = p.url; img.alt = label(i); img.draggable = false; img.loading = "lazy";
+    const cap = document.createElement("span");
+    cap.className = "cap"; cap.textContent = label(i);
+    left.append(img, cap);
+
+    const right = document.createElement("div");
+    right.className = "cell-notes";
+    const nh = document.createElement("div");
+    nh.className = "notes-head";
+    const st = document.createElement("strong");
+    st.textContent = label(i);
+    const tools = document.createElement("div");
+    tools.className = "row-tools";
+    tools.append(
+      iconBtn("up", "Move up", i === 0, () => move(i, i - 1)),
+      iconBtn("down", "Move down", i === state.photos.length - 1, () => move(i, i + 1)),
+      iconBtn("rotate", "Rotate", false, () => rotatePhoto(p)),
+      iconBtn("del", "Remove", false, () => removePhoto(i), "del"),
+    );
+    nh.append(st, tools);
+    const ta = document.createElement("textarea");
+    ta.className = "ruled";
+    ta.id = "c-" + p.id;
+    ta.rows = RULED_LINES;
+    ta.placeholder = "Comments (optional). Leave empty for blank lines.";
+    ta.setAttribute("aria-label", "Comments for " + label(i));
+    ta.value = p.comment;
+    ta.addEventListener("input", () => { p.comment = ta.value; saveMeta(); });
+    right.append(nh, ta);
+
+    row.append(left, right);
+    wireDrag(row, left, i);
+    t.appendChild(row);
+  });
+  updateSummary();
+}
+
+function iconBtn(icon, text, disabled, fn, extra) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "icon-btn" + (extra ? " " + extra : "");
+  b.innerHTML = ICON[icon]; b.title = text; b.setAttribute("aria-label", text); b.disabled = disabled;
+  b.addEventListener("click", fn);
+  return b;
+}
+
+function updateSummary() {
+  const n = state.photos.length;
+  els.makeBtn.disabled = n === 0;
+  els.clearBtn.disabled = n === 0;
+  els.sortSel.disabled = n < 2;
+  if (busy) return;
+  els.summary.innerHTML = n
+    ? `<b>${n}</b> photo${n === 1 ? "" : "s"} · <b>${Math.ceil(n / 2)}</b> page${n > 2 ? "s" : ""}`
+    : "No photos yet";
+}
+
+function setSummaryProgress(text, pct) {
+  els.summary.innerHTML = "";
+  const s = document.createElement("div");
+  s.textContent = text;
+  const bar = document.createElement("div");
+  bar.className = "progress";
+  bar.innerHTML = '<span style="width:' + Math.round(pct) + '%"></span>';
+  els.summary.append(s, bar);
+}
+function setBusy(on) {
+  els.makeBtn.disabled = on || !state.photos.length;
+  if (!on) updateSummary();
+}
+
+/* ---------- Reordering ---------- */
+function move(from, to) {
+  if (to < 0 || to >= state.photos.length) return;
+  const [p] = state.photos.splice(from, 1);
+  state.photos.splice(to, 0, p);
+  render(); saveMeta();
+}
+
+let dragFrom = -1;
+function wireDrag(row, handle, i) {
+  handle.addEventListener("dragstart", (e) => {
+    dragFrom = i; row.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", String(i)); } catch (_) {}
+  });
+  handle.addEventListener("dragend", () => { dragFrom = -1; row.classList.remove("dragging"); });
+  row.addEventListener("dragover", (e) => {
+    if (dragFrom < 0) return;
+    e.preventDefault(); row.classList.add("drag-over");
+  });
+  row.addEventListener("dragleave", () => row.classList.remove("drag-over"));
+  row.addEventListener("drop", (e) => {
+    if (dragFrom < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    row.classList.remove("drag-over");
+    const from = dragFrom; dragFrom = -1;
+    if (from !== i) move(from, i);
+  });
+}
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+els.sortSel.addEventListener("change", () => {
+  const v = els.sortSel.value;
+  if (v === "name") state.photos.sort((a, b) => collator.compare(a.name, b.name));
+  if (v === "date") state.photos.sort((a, b) => (a.taken - b.taken) || collator.compare(a.name, b.name));
+  if (v === "reverse") state.photos.reverse();
+  els.sortSel.value = "";
+  if (v) { render(); saveMeta(); }
+});
+
+/* ---------- Remove / clear ---------- */
+function removePhoto(i) {
+  const [p] = state.photos.splice(i, 1);
+  render(); saveMeta();
+  let undone = false;
+  toast(`Removed ${label(i)}`, { label: "Undo", fn: () => {
+    undone = true;
+    state.photos.splice(Math.min(i, state.photos.length), 0, p);
+    render(); saveMeta();
+  } }, 6000, () => {
+    if (!undone) { URL.revokeObjectURL(p.url); store.del("photos", p.id); }
+  });
+}
+
+let clearTimer = 0;
+els.clearBtn.addEventListener("click", () => {
+  const b = els.clearBtn;
+  if (!b.classList.contains("armed")) {
+    b.classList.add("armed");
+    b.textContent = `Tap again to remove ${state.photos.length}`;
+    clearTimer = setTimeout(disarmClear, 4000);
+    return;
+  }
+  disarmClear();
+  state.photos.forEach((p) => URL.revokeObjectURL(p.url));
+  state.photos = [];
+  store.clear("photos");
+  render(); saveMeta();
+  toast("All photos removed");
+});
+function disarmClear() {
+  clearTimeout(clearTimer);
+  els.clearBtn.classList.remove("armed");
+  els.clearBtn.textContent = "Clear all";
+}
+
+/* ---------- Toasts ---------- */
+function toast(msg, action, ms = 3500, onClose) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  const s = document.createElement("span");
+  s.textContent = msg;
+  t.appendChild(s);
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; t.remove(); onClose && onClose(); };
+  if (action) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = action.label;
+    b.addEventListener("click", () => { action.fn(); close(); });
+    t.appendChild(b);
+  }
+  els.toasts.appendChild(t);
+  setTimeout(close, ms);
+}
+
+/* ---------- Word document ---------- */
+function x(s) {
+  return String(s)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso + "T00:00:00Z");
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+const RPR_META = '<w:rPr><w:color w:val="374151"/><w:sz w:val="17"/></w:rPr>';
+const RPR_META_VAL = '<w:rPr><w:b/><w:color w:val="374151"/><w:sz w:val="17"/><w:u w:val="single" w:color="9CA3AF"/></w:rPr>';
+const CELL_MAR_META = '<w:tcMar><w:top w:w="20" w:type="dxa"/><w:left w:w="45" w:type="dxa"/><w:bottom w:w="20" w:type="dxa"/><w:right w:w="45" w:type="dxa"/></w:tcMar>';
+
+function metaCell(width, text, value) {
+  const runs = value
+    ? `<w:r>${RPR_META}<w:t xml:space="preserve">${x(text)}  </w:t></w:r><w:r>${RPR_META_VAL}<w:t xml:space="preserve">${x(value)}</w:t></w:r>`
+    : `<w:r>${RPR_META}<w:t xml:space="preserve">${x(text)}  _</w:t></w:r><w:r>${RPR_META}<w:t>______________________</w:t></w:r>`;
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${CELL_MAR_META}</w:tcPr><w:p><w:pPr><w:spacing w:after="0"/></w:pPr>${runs}</w:p></w:tc>`;
+}
+
+function headerStrip(d) {
+  const white = (side) => `<w:${side} w:val="single" w:sz="0" w:space="0" w:color="FFFFFF"/>`;
+  return '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:jc w:val="center"/><w:tblBorders>' +
+    ["top", "left", "bottom", "right", "insideH", "insideV"].map(white).join("") +
+    '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4680"/><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:jc w:val="center"/></w:trPr>' +
+    metaCell(4680, "Property", d.property.trim()) +
+    metaCell(2880, "Inspection date", formatDate(d.date)) +
+    metaCell(2880, "Prepared by", d.by.trim()) +
+    "</w:tr></w:tbl>" +
+    '<w:p><w:pPr><w:spacing w:after="20" w:line="40" w:lineRule="exact"/></w:pPr></w:p>';
+}
+
+const CELL_MAR_HEAD = '<w:tcMar><w:top w:w="35" w:type="dxa"/><w:left w:w="85" w:type="dxa"/><w:bottom w:w="35" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tcMar>';
+function photoTableStart() {
+  const grey = (side) => `<w:${side} w:val="single" w:sz="7" w:space="0" w:color="D9D9D9"/>`;
+  const headCell = (w, span, text) =>
+    `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${span}<w:shd w:val="clear" w:color="auto" w:fill="EAF2F8"/>${CELL_MAR_HEAD}<w:vAlign w:val="center"/></w:tcPr>` +
+    `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="1F4E79"/><w:sz w:val="16"/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  return '<w:tbl><w:tblPr><w:tblW w:w="10771" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>' +
+    ["top", "left", "bottom", "right", "insideH", "insideV"].map(grey).join("") +
+    '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="6654"/><w:gridCol w:w="4074"/><w:gridCol w:w="43"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="388"/><w:tblHeader/><w:jc w:val="center"/></w:trPr>' +
+    headCell(6654, "", "PHOTOGRAPH") +
+    headCell(4117, '<w:gridSpan w:val="2"/>', "COMMENTS AND OBSERVATIONS") +
+    "</w:tr>";
+}
+
+function fitEmu(w, h) {
+  const r = w / h;
+  if (r >= MAX_W / MAX_H) return { cx: MAX_W, cy: Math.round(MAX_W / r) };
+  return { cx: Math.round(MAX_H * r), cy: MAX_H };
+}
+
+const RULE_PPR = '<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="5" w:space="2" w:color="D9D9D9"/></w:pBdr><w:spacing w:after="60" w:line="200" w:lineRule="exact"/></w:pPr>';
+
+function photoRow(i, p, rid) {
+  const n = i + 1;
+  const name = label(i);
+  const { cx, cy } = fitEmu(p.w, p.h);
+  const drawing =
+    `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
+    '<wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+    `<wp:docPr id="${n}" name="Picture ${n}"/>` +
+    '<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
+    '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+    `<pic:nvPicPr><pic:cNvPr id="${n}" name="${x(name)}.jpg"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+    "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>";
+
+  const written = p.comment.trim() ? p.comment.replace(/\s+$/, "").split(/\r?\n/) : [];
+  let notes = written.map((l) =>
+    `<w:p>${RULE_PPR}<w:r><w:rPr><w:color w:val="374151"/><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${x(l)}</w:t></w:r></w:p>`).join("");
+  for (let k = written.length; k < RULED_LINES; k++) notes += `<w:p>${RULE_PPR}</w:p>`;
+
+  return '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:hRule="exact" w:val="6407"/><w:jc w:val="center"/></w:trPr>' +
+    '<w:tc><w:tcPr><w:tcW w:w="6654" w:type="dxa"/><w:tcMar><w:top w:w="35" w:type="dxa"/><w:left w:w="65" w:type="dxa"/><w:bottom w:w="35" w:type="dxa"/><w:right w:w="65" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>' +
+    `<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:noProof/></w:rPr>${drawing}</w:r></w:p>` +
+    `<w:p><w:pPr><w:spacing w:after="0" w:line="160" w:lineRule="exact"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="5A5A5A"/><w:sz w:val="15"/></w:rPr><w:t>${name}</w:t></w:r></w:p>` +
+    "</w:tc>" +
+    '<w:tc><w:tcPr><w:tcW w:w="4117" w:type="dxa"/><w:gridSpan w:val="2"/><w:tcMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar></w:tcPr>' +
+    `<w:p><w:pPr><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="464646"/><w:sz w:val="16"/></w:rPr><w:t>${name}</w:t></w:r></w:p>` +
+    notes + "</w:tc></w:tr>";
+}
+
+async function buildDocx(onProgress) {
+  if (typeof JSZip === "undefined") throw new Error("The Word library didn't load. Check your connection and reload the page.");
+  const zip = await JSZip.loadAsync(TEMPLATE_B64, { base64: true });
+  const rels = [];
+  let rows = "";
+  state.photos.forEach((p, i) => {
+    const rid = "rIdPhoto" + (i + 1);
+    const file = "image" + (i + 1) + ".jpg";
+    rels.push(`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${file}"/>`);
+    zip.file("word/media/" + file, p.blob, { compression: "STORE", createFolders: false });
+    rows += photoRow(i, p, rid);
+  });
+  const body = headerStrip(state.details) + photoTableStart() + rows + "</w:tbl>";
+
+  const doc = await zip.file("word/document.xml").async("string");
+  zip.file("word/document.xml", doc.replace("{{BODY}}", () => body));
+  const relXml = await zip.file("word/_rels/document.xml.rels").async("string");
+  zip.file("word/_rels/document.xml.rels", relXml.replace("{{IMAGE_RELS}}", () => rels.join("")));
+  const now = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  const core = await zip.file("docProps/core.xml").async("string");
+  zip.file("docProps/core.xml", core.split("{{CREATOR}}").join(x(state.details.by.trim())).split("{{NOW}}").join(now));
+
+  return zip.generateAsync({
+    type: "blob", compression: "DEFLATE",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  }, (m) => onProgress && onProgress(m.percent));
+}
+
+function fileName() {
+  const base = (state.details.property || "").trim().replace(/[\\/:*?"<>|\u0000-\u001F]+/g, "-").replace(/\s+/g, " ").slice(0, 120);
+  return (base || "Property Inspection Report") + ".docx";
+}
+
+/* ---------- Saving the file ---------- */
+const inViewer = !!(window.claude && typeof window.claude.use === "function");
+const downloadsP = inViewer ? Promise.resolve(window.claude.use("downloads")).catch(() => null) : Promise.resolve(null);
+let lastFile = null;
+
+const canShareFiles = (() => {
+  if (inViewer || !navigator.canShare) return false;
+  try {
+    return navigator.canShare({ files: [new File(["x"], "t.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })] });
+  } catch (_) { return false; }
+})();
+
+async function saveFile(blob, name) {
+  if (inViewer) {
+    const dl = await downloadsP;
+    if (!dl) { toast("Saving files isn't available in this view. Open the app in a browser to save the report.", null, 7000); return; }
+    try {
+      await dl.save({ filename: name, data: blob });
+      toast("Saved " + name);
+    } catch (e) {
+      const code = e && e.code;
+      if (code === "declined") toast("Save cancelled");
+      else if (code === "rate_limited") toast("A save is already waiting for you to confirm.");
+      else if (code === "host_unavailable") toast("This app can't save files. Open the report builder in a browser or on a computer.", null, 7000);
+      else toast("Couldn't save the report" + (e && e.message ? ": " + e.message : "."), null, 7000);
+    }
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast("Downloaded " + name);
+}
+
+els.makeBtn.addEventListener("click", async () => {
+  if (!state.photos.length || busy) return;
+  busy = true; setBusy(true);
+  setSummaryProgress("Building report…", 5);
+  try {
+    const blob = await buildDocx((pct) => setSummaryProgress("Building report…", 5 + pct * 0.95));
+    const name = fileName();
+    lastFile = new File([blob], name, { type: blob.type });
+    busy = false; setBusy(false);
+    els.shareBtn.hidden = !canShareFiles;
+    await saveFile(blob, name);
+  } catch (e) {
+    busy = false; setBusy(false);
+    toast(e && e.message ? e.message : "Couldn't build the report.", null, 7000);
+  }
+});
+
+els.shareBtn.addEventListener("click", async () => {
+  if (!lastFile) return;
+  try { await navigator.share({ files: [lastFile], title: lastFile.name }); }
+  catch (e) { if (e && e.name !== "AbortError") toast("Couldn't open the share sheet."); }
+});
+
+/* ---------- Inputs ---------- */
+function bindField(el, key) {
+  el.value = state.details[key] || "";
+  el.addEventListener("input", () => { state.details[key] = el.value; saveMeta(); });
+}
+
+els.fileInput.addEventListener("change", () => {
+  const files = els.fileInput.files;
+  addFiles(files).finally(() => { els.fileInput.value = ""; });
+});
+
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+document.addEventListener("dragenter", (e) => {
+  if (!hasFiles(e)) return;
+  dragDepth++; els.sheet.classList.add("drop");
+  const em = document.getElementById("empty"); if (em) em.classList.add("drop");
+});
+document.addEventListener("dragleave", (e) => {
+  if (!hasFiles(e)) return;
+  if (--dragDepth <= 0) { dragDepth = 0; els.sheet.classList.remove("drop"); const em = document.getElementById("empty"); if (em) em.classList.remove("drop"); }
+});
+document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; els.sheet.classList.remove("drop");
+  addFiles(e.dataTransfer.files);
+});
+
+/* ---------- Start ---------- */
+render();
+restore().finally(() => {
+  bindField(els.fProperty, "property");
+  bindField(els.fDate, "date");
+  bindField(els.fBy, "by");
+  render();
+});
+})();
+</script>
